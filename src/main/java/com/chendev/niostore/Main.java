@@ -40,6 +40,10 @@ public class Main {
                 if (command.equals("PING")) {
                     out.write("+PONG\r\n".getBytes());
                     out.flush();
+                } else if (command.equals("ECHO")) {
+                    String message = parts.get(1);
+                    out.write(("$" + message.length() + "\r\n" + message + "\r\n").getBytes());
+                    out.flush();
                 } else {
                     out.write("-ERR unknown command\r\n".getBytes());
                     out.flush();

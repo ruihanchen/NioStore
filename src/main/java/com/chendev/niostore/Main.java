@@ -6,6 +6,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Main {
     public static void main(String[] args) throws IOException {
@@ -20,11 +22,26 @@ public class Main {
                     new InputStreamReader(client.getInputStream()));
             OutputStream out = client.getOutputStream();
 
-            String line;
-            while ((line = reader.readLine()) != null) {
-                System.out.println(line);
-                if (line.equalsIgnoreCase("PING")) {
+            while (true) {
+                String header = reader.readLine();
+                if (header == null) break;
+
+                int count = Integer.parseInt(header.substring(1));
+                List<String> parts = new ArrayList<>();
+                for (int i = 0; i < count; i++) {
+                    reader.readLine(); // skip the length line
+                    parts.add(reader.readLine());
+                }
+
+                // read the command name
+                String command = parts.get(0).toUpperCase();
+                System.out.println(command);
+
+                if (command.equals("PING")) {
                     out.write("+PONG\r\n".getBytes());
+                    out.flush();
+                } else {
+                    out.write("-ERR unknown command\r\n".getBytes());
                     out.flush();
                 }
             }

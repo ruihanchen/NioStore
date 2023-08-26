@@ -94,6 +94,14 @@ public class NioServer {
         } else if (command.equals("DEL")) {
             int removed = store.remove(new String(parts.get(1))) != null ? 1 : 0;
             channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
+        } else if (command.equals("INCR")) {
+            String k = new String(parts.get(1));
+            byte[] raw = store.get(k);
+            // TODO: handle non-integer values
+            long value = raw == null ? 0 : Long.parseLong(new String(raw));
+            value++;
+            store.put(k, String.valueOf(value).getBytes());
+            channel.write(ByteBuffer.wrap((":" + value + "\r\n").getBytes()));
         } else {
             channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
         }

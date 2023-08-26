@@ -102,6 +102,22 @@ public class NioServer {
             value++;
             store.put(k, String.valueOf(value).getBytes());
             channel.write(ByteBuffer.wrap((":" + value + "\r\n").getBytes()));
+        } else if (command.equals("MGET")) {
+            int numKeys = parts.size() - 1;
+            channel.write(ByteBuffer.wrap(("*" + numKeys + "\r\n").getBytes()));
+            for (int i = 1; i < parts.size(); i++) {
+                byte[] value = store.get(new String(parts.get(i)));
+                if (value == null) {
+                    channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
+                } else {
+                    writeBulkString(channel, value);
+                }
+            }
+        } else if (command.equals("MSET")) {
+            for (int i = 1; i < parts.size(); i += 2) {
+                store.put(new String(parts.get(i)), parts.get(i + 1));
+            }
+            channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
         } else {
             channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
         }

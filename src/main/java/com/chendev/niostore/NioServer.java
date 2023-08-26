@@ -91,6 +91,9 @@ public class NioServer {
             } else {
                 writeBulkString(channel, value);
             }
+        } else if (command.equals("DEL")) {
+            int removed = store.remove(new String(parts.get(1))) != null ? 1 : 0;
+            channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
         } else {
             channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
         }

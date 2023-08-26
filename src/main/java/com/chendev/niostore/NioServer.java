@@ -55,6 +55,7 @@ public class NioServer {
         int bytesRead = channel.read(buffer);
 
         if (bytesRead == -1) {
+            channel.close(); // else the selector keeps firing on the dead channel
             return;
         }
 

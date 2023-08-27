@@ -2,12 +2,12 @@ package com.chendev.niostore;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -45,13 +45,16 @@ public class NioServer {
     private static void handleAccept(ServerSocketChannel serverChannel, Selector selector) throws IOException {
         SocketChannel client = serverChannel.accept();
         client.configureBlocking(false);
-        client.register(selector, SelectionKey.OP_READ);
+        Connection conn = new Connection(client);
+        client.register(selector, SelectionKey.OP_READ, conn);
         System.out.println("client connected");
     }
 
     private static void handleRead(SelectionKey key) throws IOException {
-        SocketChannel channel = (SocketChannel) key.channel();
-        ByteBuffer buffer = ByteBuffer.allocate(1024);
+        Connection conn = (Connection) key.attachment();
+        SocketChannel channel = conn.getChannel();
+        ByteBuffer buffer = conn.getBuffer();
+
         int bytesRead = channel.read(buffer);
 
         if (bytesRead == -1) {
@@ -61,79 +64,65 @@ public class NioServer {
 
         buffer.flip();
 
-        String header = readLine(buffer);
-        int count = Integer.parseInt(header.substring(1));
-
-        List<byte[]> parts = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            String lengthLine = readLine(buffer);
-            int len = Integer.parseInt(lengthLine.substring(1));
-            byte[] data = new byte[len];
-            buffer.get(data);
-            buffer.get(); buffer.get();
-            parts.add(data);
-        }
-
-        String command = new String(parts.get(0)).toUpperCase();
-        System.out.println(command);
-
-        if (command.equals("PING")) {
-            channel.write(ByteBuffer.wrap("+PONG\r\n".getBytes()));
-        } else if (command.equals("ECHO")) {
-            writeBulkString(channel, parts.get(1));
-        } else if (command.equals("SET")) {
-            store.put(new String(parts.get(1)), parts.get(2));
-            channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
-        } else if (command.equals("GET")) {
-            byte[] value = store.get(new String(parts.get(1)));
-            if (value == null) {
-                channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
-            } else {
-                writeBulkString(channel, value);
-            }
-        } else if (command.equals("DEL")) {
-            int removed = store.remove(new String(parts.get(1))) != null ? 1 : 0;
-            channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
-        } else if (command.equals("INCR")) {
-            String k = new String(parts.get(1));
-            byte[] raw = store.get(k);
-            // TODO: handle non-integer values
-            long value = raw == null ? 0 : Long.parseLong(new String(raw));
-            value++;
-            store.put(k, String.valueOf(value).getBytes());
-            channel.write(ByteBuffer.wrap((":" + value + "\r\n").getBytes()));
-        } else if (command.equals("MGET")) {
-            int numKeys = parts.size() - 1;
-            channel.write(ByteBuffer.wrap(("*" + numKeys + "\r\n").getBytes()));
-            for (int i = 1; i < parts.size(); i++) {
-                byte[] value = store.get(new String(parts.get(i)));
-                if (value == null) {
-                    channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
-                } else {
-                    writeBulkString(channel, value);
-                }
-            }
-        } else if (command.equals("MSET")) {
-            for (int i = 1; i < parts.size(); i += 2) {
-                store.put(new String(parts.get(i)), parts.get(i + 1));
-            }
-            channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
-        } else {
-            channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
-        }
-    }
-
-    private static String readLine(ByteBuffer buffer) {
-        StringBuilder sb = new StringBuilder();
         while (buffer.hasRemaining()) {
-            byte b = buffer.get();
-            if (b == '\r') {
-                buffer.get();
-                return sb.toString();
+            buffer.mark();
+            try {
+                List<byte[]> parts = RespParser.parse(buffer);
+
+                String command = new String(parts.get(0)).toUpperCase();
+                System.out.println(command);
+
+                if (command.equals("PING")) {
+                    channel.write(ByteBuffer.wrap("+PONG\r\n".getBytes()));
+                } else if (command.equals("ECHO")) {
+                    writeBulkString(channel, parts.get(1));
+                } else if (command.equals("SET")) {
+                    store.put(new String(parts.get(1)), parts.get(2));
+                    channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
+                } else if (command.equals("GET")) {
+                    byte[] value = store.get(new String(parts.get(1)));
+                    if (value == null) {
+                        channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
+                    } else {
+                        writeBulkString(channel, value);
+                    }
+                } else if (command.equals("DEL")) {
+                    int removed = store.remove(new String(parts.get(1))) != null ? 1 : 0;
+                    channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
+                } else if (command.equals("INCR")) {
+                    String k = new String(parts.get(1));
+                    byte[] raw = store.get(k);
+                    // TODO: handle non-integer values
+                    long value = raw == null ? 0 : Long.parseLong(new String(raw));
+                    value++;
+                    store.put(k, String.valueOf(value).getBytes());
+                    channel.write(ByteBuffer.wrap((":" + value + "\r\n").getBytes()));
+                } else if (command.equals("MGET")) {
+                    int numKeys = parts.size() - 1;
+                    channel.write(ByteBuffer.wrap(("*" + numKeys + "\r\n").getBytes()));
+                    for (int i = 1; i < parts.size(); i++) {
+                        byte[] value = store.get(new String(parts.get(i)));
+                        if (value == null) {
+                            channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
+                        } else {
+                            writeBulkString(channel, value);
+                        }
+                    }
+                } else if (command.equals("MSET")) {
+                    for (int i = 1; i < parts.size(); i += 2) {
+                        store.put(new String(parts.get(i)), parts.get(i + 1));
+                    }
+                    channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
+                } else {
+                    channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
+                }
+            } catch (BufferUnderflowException e) {
+                buffer.reset(); // only got half a command, wait for the rest
+                break;
             }
-            sb.append((char) b);
         }
-        return sb.toString();
+
+        buffer.compact();
     }
 
     private static void writeBulkString(SocketChannel channel, byte[] data) throws IOException {

@@ -76,7 +76,11 @@ public class NioServer {
                 if (command.equals("PING")) {
                     channel.write(ByteBuffer.wrap("+PONG\r\n".getBytes()));
                 } else if (command.equals("ECHO")) {
-                    writeBulkString(channel, parts.get(1));
+                    if (parts.size() < 2) {
+                        channel.write(ByteBuffer.wrap("-ERR wrong number of arguments\r\n".getBytes()));
+                    } else {
+                        writeBulkString(channel, parts.get(1));
+                    }
                 } else if (command.equals("SET")) {
                     store.put(new String(parts.get(1)), parts.get(2));
                     channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));

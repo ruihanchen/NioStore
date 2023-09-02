@@ -16,6 +16,7 @@ import java.util.Map;
 public class NioServer {
 
     private static final Map<String, byte[]> store = new HashMap<>();
+    private static final Map<String, Map<String, byte[]>> hashes = new HashMap<>();
 
     public static void main(String[] args) throws IOException {
         ServerSocketChannel serverChannel = ServerSocketChannel.open();
@@ -113,6 +114,26 @@ public class NioServer {
                         store.put(new String(parts.get(i)), parts.get(i + 1));
                     }
                     channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
+                } else if (command.equals("HSET")) {
+                    String k = new String(parts.get(1));
+                    Map<String, byte[]> hash = hashes.computeIfAbsent(k, x -> new HashMap<>());
+                    int added = 0;
+                    for (int i = 2; i < parts.size(); i += 2) {
+                        String field = new String(parts.get(i));
+                        if (!hash.containsKey(field)) added++;
+                        hash.put(field, parts.get(i + 1));
+                    }
+                    channel.write(ByteBuffer.wrap((":" + added + "\r\n").getBytes()));
+                } else if (command.equals("HGET")) {
+                    String k = new String(parts.get(1));
+                    String field = new String(parts.get(2));
+                    Map<String, byte[]> hash = hashes.get(k);
+                    byte[] value = hash != null ? hash.get(field) : null;
+                    if (value == null) {
+                        channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
+                    } else {
+                        writeBulkString(channel, value);
+                    }
                 } else {
                     channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
                 }

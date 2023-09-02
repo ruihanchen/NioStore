@@ -134,6 +134,39 @@ public class NioServer {
                     } else {
                         writeBulkString(channel, value);
                     }
+                } else if (command.equals("HDEL")) {
+                    String k = new String(parts.get(1));
+                    Map<String, byte[]> hash = hashes.get(k);
+                    int removed = 0;
+                    if (hash != null) {
+                        for (int i = 2; i < parts.size(); i++) {
+                            if (hash.remove(new String(parts.get(i))) != null) removed++;
+                        }
+                    }
+                    channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
+                } else if (command.equals("HEXISTS")) {
+                    String k = new String(parts.get(1));
+                    String field = new String(parts.get(2));
+                    Map<String, byte[]> hash = hashes.get(k);
+                    int exists = (hash != null && hash.containsKey(field)) ? 1 : 0;
+                    channel.write(ByteBuffer.wrap((":" + exists + "\r\n").getBytes()));
+                } else if (command.equals("HGETALL")) {
+                    String k = new String(parts.get(1));
+                    Map<String, byte[]> hash = hashes.get(k);
+                    if (hash == null || hash.isEmpty()) {
+                        channel.write(ByteBuffer.wrap("*0\r\n".getBytes()));
+                    } else {
+                        channel.write(ByteBuffer.wrap(("*" + hash.size() * 2 + "\r\n").getBytes()));
+                        for (Map.Entry<String, byte[]> entry : hash.entrySet()) {
+                            writeBulkString(channel, entry.getKey().getBytes());
+                            writeBulkString(channel, entry.getValue());
+                        }
+                    }
+                } else if (command.equals("HLEN")) {
+                    String k = new String(parts.get(1));
+                    Map<String, byte[]> hash = hashes.get(k);
+                    int len = hash != null ? hash.size() : 0;
+                    channel.write(ByteBuffer.wrap((":" + len + "\r\n").getBytes()));
                 } else {
                     channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
                 }

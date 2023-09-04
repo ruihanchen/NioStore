@@ -16,11 +16,14 @@ public class CommandDispatcher {
 
     private final Map<String, byte[]> store;
     private final Map<String, Map<String, byte[]>> hashes;
+    private final Map<String, Long> expires;
     private final Map<String, CommandHandler> handlers = new HashMap<>();
 
-    public CommandDispatcher(Map<String, byte[]> store, Map<String, Map<String, byte[]>> hashes) {
+    public CommandDispatcher(Map<String, byte[]> store, Map<String, Map<String, byte[]>> hashes,
+                             Map<String, Long> expires) {
         this.store = store;
         this.hashes = hashes;
+        this.expires = expires;
 
         handlers.put("PING", this::ping);
         handlers.put("ECHO", this::echo);
@@ -36,6 +39,8 @@ public class CommandDispatcher {
         handlers.put("HEXISTS", this::hexists);
         handlers.put("HGETALL", this::hgetall);
         handlers.put("HLEN", this::hlen);
+        handlers.put("EXPIRE", this::expire);
+        handlers.put("TTL", this::ttl);
     }
 
     public void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
@@ -174,6 +179,29 @@ public class CommandDispatcher {
         Map<String, byte[]> hash = hashes.get(k);
         int len = hash != null ? hash.size() : 0;
         channel.write(ByteBuffer.wrap((":" + len + "\r\n").getBytes()));
+    }
+
+    private void expire(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        int seconds = Integer.parseInt(new String(parts.get(2)));
+        if (store.containsKey(k) || hashes.containsKey(k)) {
+            expires.put(k, System.currentTimeMillis() + seconds * 1000L);
+            channel.write(ByteBuffer.wrap(":1\r\n".getBytes()));
+        } else {
+            channel.write(ByteBuffer.wrap(":0\r\n".getBytes()));
+        }
+    }
+
+    private void ttl(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        if (!store.containsKey(k) && !hashes.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(":-2\r\n".getBytes()));
+        } else if (!expires.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(":-1\r\n".getBytes()));
+        } else {
+            long remaining = (expires.get(k) - System.currentTimeMillis()) / 1000;
+            channel.write(ByteBuffer.wrap((":" + remaining + "\r\n").getBytes()));
+        }
     }
 
     private void writeBulkString(SocketChannel channel, byte[] data) throws IOException {

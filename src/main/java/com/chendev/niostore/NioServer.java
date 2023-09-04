@@ -20,7 +20,8 @@ public class NioServer {
     public static void main(String[] args) throws IOException {
         Map<String, byte[]> store = new HashMap<>();
         Map<String, Map<String, byte[]>> hashes = new HashMap<>();
-        dispatcher = new CommandDispatcher(store, hashes);
+        Map<String, Long> expires = new HashMap<>();
+        dispatcher = new CommandDispatcher(store, hashes, expires);
 
         ServerSocketChannel serverChannel = ServerSocketChannel.open();
         serverChannel.bind(new InetSocketAddress(6379));

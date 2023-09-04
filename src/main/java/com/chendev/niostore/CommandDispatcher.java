@@ -1,0 +1,186 @@
+package com.chendev.niostore;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.SocketChannel;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class CommandDispatcher {
+
+    @FunctionalInterface
+    interface CommandHandler {
+        void handle(SocketChannel channel, List<byte[]> parts) throws IOException;
+    }
+
+    private final Map<String, byte[]> store;
+    private final Map<String, Map<String, byte[]>> hashes;
+    private final Map<String, CommandHandler> handlers = new HashMap<>();
+
+    public CommandDispatcher(Map<String, byte[]> store, Map<String, Map<String, byte[]>> hashes) {
+        this.store = store;
+        this.hashes = hashes;
+
+        handlers.put("PING", this::ping);
+        handlers.put("ECHO", this::echo);
+        handlers.put("SET", this::set);
+        handlers.put("GET", this::get);
+        handlers.put("DEL", this::del);
+        handlers.put("INCR", this::incr);
+        handlers.put("MGET", this::mget);
+        handlers.put("MSET", this::mset);
+        handlers.put("HSET", this::hset);
+        handlers.put("HGET", this::hget);
+        handlers.put("HDEL", this::hdel);
+        handlers.put("HEXISTS", this::hexists);
+        handlers.put("HGETALL", this::hgetall);
+        handlers.put("HLEN", this::hlen);
+    }
+
+    public void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String command = new String(parts.get(0)).toUpperCase();
+        System.out.println(command);
+
+        CommandHandler handler = handlers.get(command);
+        if (handler != null) {
+            handler.handle(channel, parts);
+        } else {
+            channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
+        }
+    }
+
+    private void ping(SocketChannel channel, List<byte[]> parts) throws IOException {
+        channel.write(ByteBuffer.wrap("+PONG\r\n".getBytes()));
+    }
+
+    private void echo(SocketChannel channel, List<byte[]> parts) throws IOException {
+        if (parts.size() < 2) {
+            channel.write(ByteBuffer.wrap("-ERR wrong number of arguments\r\n".getBytes()));
+        } else {
+            writeBulkString(channel, parts.get(1));
+        }
+    }
+
+    private void set(SocketChannel channel, List<byte[]> parts) throws IOException {
+        store.put(new String(parts.get(1)), parts.get(2));
+        channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
+    }
+
+    private void get(SocketChannel channel, List<byte[]> parts) throws IOException {
+        byte[] value = store.get(new String(parts.get(1)));
+        if (value == null) {
+            channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
+        } else {
+            writeBulkString(channel, value);
+        }
+    }
+
+    private void del(SocketChannel channel, List<byte[]> parts) throws IOException {
+        int removed = store.remove(new String(parts.get(1))) != null ? 1 : 0;
+        channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
+    }
+
+    private void incr(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        byte[] raw = store.get(k);
+        // TODO: handle non-integer values
+        long value = raw == null ? 0 : Long.parseLong(new String(raw));
+        value++;
+        store.put(k, String.valueOf(value).getBytes());
+        channel.write(ByteBuffer.wrap((":" + value + "\r\n").getBytes()));
+    }
+
+    private void mget(SocketChannel channel, List<byte[]> parts) throws IOException {
+        int numKeys = parts.size() - 1;
+        channel.write(ByteBuffer.wrap(("*" + numKeys + "\r\n").getBytes()));
+        for (int i = 1; i < parts.size(); i++) {
+            byte[] value = store.get(new String(parts.get(i)));
+            if (value == null) {
+                channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
+            } else {
+                writeBulkString(channel, value);
+            }
+        }
+    }
+
+    private void mset(SocketChannel channel, List<byte[]> parts) throws IOException {
+        for (int i = 1; i < parts.size(); i += 2) {
+            store.put(new String(parts.get(i)), parts.get(i + 1));
+        }
+        channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
+    }
+
+    private void hset(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        Map<String, byte[]> hash = hashes.computeIfAbsent(k, x -> new HashMap<>());
+        int added = 0;
+        for (int i = 2; i < parts.size(); i += 2) {
+            String field = new String(parts.get(i));
+            if (!hash.containsKey(field)) added++;
+            hash.put(field, parts.get(i + 1));
+        }
+        channel.write(ByteBuffer.wrap((":" + added + "\r\n").getBytes()));
+    }
+
+    private void hget(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        String field = new String(parts.get(2));
+        Map<String, byte[]> hash = hashes.get(k);
+        byte[] value = hash != null ? hash.get(field) : null;
+        if (value == null) {
+            channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
+        } else {
+            writeBulkString(channel, value);
+        }
+    }
+
+    private void hdel(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        Map<String, byte[]> hash = hashes.get(k);
+        int removed = 0;
+        if (hash != null) {
+            for (int i = 2; i < parts.size(); i++) {
+                if (hash.remove(new String(parts.get(i))) != null) removed++;
+            }
+        }
+        channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
+    }
+
+    private void hexists(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        String field = new String(parts.get(2));
+        Map<String, byte[]> hash = hashes.get(k);
+        int exists = (hash != null && hash.containsKey(field)) ? 1 : 0;
+        channel.write(ByteBuffer.wrap((":" + exists + "\r\n").getBytes()));
+    }
+
+    private void hgetall(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        Map<String, byte[]> hash = hashes.get(k);
+        if (hash == null || hash.isEmpty()) {
+            channel.write(ByteBuffer.wrap("*0\r\n".getBytes()));
+        } else {
+            channel.write(ByteBuffer.wrap(("*" + hash.size() * 2 + "\r\n").getBytes()));
+            for (Map.Entry<String, byte[]> entry : hash.entrySet()) {
+                writeBulkString(channel, entry.getKey().getBytes());
+                writeBulkString(channel, entry.getValue());
+            }
+        }
+    }
+
+    private void hlen(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String k = new String(parts.get(1));
+        Map<String, byte[]> hash = hashes.get(k);
+        int len = hash != null ? hash.size() : 0;
+        channel.write(ByteBuffer.wrap((":" + len + "\r\n").getBytes()));
+    }
+
+    private void writeBulkString(SocketChannel channel, byte[] data) throws IOException {
+        byte[] header = ("$" + data.length + "\r\n").getBytes();
+        ByteBuffer response = ByteBuffer.allocate(header.length + data.length + 2);
+        response.put(header).put(data).put((byte) '\r').put((byte) '\n');
+        response.flip();
+        channel.write(response);
+    }
+}

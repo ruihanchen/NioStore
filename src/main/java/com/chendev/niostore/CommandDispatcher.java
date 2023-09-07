@@ -68,7 +68,20 @@ public class CommandDispatcher {
     }
 
     private void set(SocketChannel channel, List<byte[]> parts) throws IOException {
-        store.put(new String(parts.get(1)), parts.get(2));
+        String k = new String(parts.get(1));
+        store.put(k, parts.get(2));
+
+        if (parts.size() > 3) {
+            String option = new String(parts.get(3)).toUpperCase();
+            if (option.equals("EX")) {
+                int seconds = Integer.parseInt(new String(parts.get(4)));
+                expires.put(k, System.currentTimeMillis() + seconds * 1000L);
+            } else if (option.equals("PX")) {
+                int millis = Integer.parseInt(new String(parts.get(4)));
+                expires.put(k, System.currentTimeMillis() + millis);
+            }
+        }
+
         channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
     }
 

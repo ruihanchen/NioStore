@@ -81,6 +81,7 @@ public class CommandDispatcher {
     private void set(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         store.put(k, parts.get(2));
+        expires.remove(k);
 
         if (parts.size() > 3) {
             String option = new String(parts.get(3)).toUpperCase();

@@ -55,6 +55,17 @@ public class CommandDispatcher {
         }
     }
 
+    private boolean isExpired(String key) {
+        Long deadline = expires.get(key);
+        if (deadline != null && System.currentTimeMillis() > deadline) {
+            store.remove(key);
+            hashes.remove(key);
+            expires.remove(key);
+            return true;
+        }
+        return false;
+    }
+
     private void ping(SocketChannel channel, List<byte[]> parts) throws IOException {
         channel.write(ByteBuffer.wrap("+PONG\r\n".getBytes()));
     }
@@ -86,7 +97,9 @@ public class CommandDispatcher {
     }
 
     private void get(SocketChannel channel, List<byte[]> parts) throws IOException {
-        byte[] value = store.get(new String(parts.get(1)));
+        String k = new String(parts.get(1));
+        isExpired(k);
+        byte[] value = store.get(k);
         if (value == null) {
             channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
         } else {
@@ -101,6 +114,7 @@ public class CommandDispatcher {
 
     private void incr(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        isExpired(k);
         byte[] raw = store.get(k);
         // TODO: handle non-integer values
         long value = raw == null ? 0 : Long.parseLong(new String(raw));
@@ -113,7 +127,9 @@ public class CommandDispatcher {
         int numKeys = parts.size() - 1;
         channel.write(ByteBuffer.wrap(("*" + numKeys + "\r\n").getBytes()));
         for (int i = 1; i < parts.size(); i++) {
-            byte[] value = store.get(new String(parts.get(i)));
+            String k = new String(parts.get(i));
+            isExpired(k);
+            byte[] value = store.get(k);
             if (value == null) {
                 channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
             } else {
@@ -143,6 +159,7 @@ public class CommandDispatcher {
 
     private void hget(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        isExpired(k);
         String field = new String(parts.get(2));
         Map<String, byte[]> hash = hashes.get(k);
         byte[] value = hash != null ? hash.get(field) : null;
@@ -167,6 +184,7 @@ public class CommandDispatcher {
 
     private void hexists(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        isExpired(k);
         String field = new String(parts.get(2));
         Map<String, byte[]> hash = hashes.get(k);
         int exists = (hash != null && hash.containsKey(field)) ? 1 : 0;
@@ -175,6 +193,7 @@ public class CommandDispatcher {
 
     private void hgetall(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        isExpired(k);
         Map<String, byte[]> hash = hashes.get(k);
         if (hash == null || hash.isEmpty()) {
             channel.write(ByteBuffer.wrap("*0\r\n".getBytes()));
@@ -189,6 +208,7 @@ public class CommandDispatcher {
 
     private void hlen(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        isExpired(k);
         Map<String, byte[]> hash = hashes.get(k);
         int len = hash != null ? hash.size() : 0;
         channel.write(ByteBuffer.wrap((":" + len + "\r\n").getBytes()));
@@ -196,6 +216,7 @@ public class CommandDispatcher {
 
     private void expire(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        isExpired(k);
         int seconds = Integer.parseInt(new String(parts.get(2)));
         if (store.containsKey(k) || hashes.containsKey(k)) {
             expires.put(k, System.currentTimeMillis() + seconds * 1000L);
@@ -207,6 +228,7 @@ public class CommandDispatcher {
 
     private void ttl(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        isExpired(k);
         if (!store.containsKey(k) && !hashes.containsKey(k)) {
             channel.write(ByteBuffer.wrap(":-2\r\n".getBytes()));
         } else if (!expires.containsKey(k)) {

@@ -32,7 +32,7 @@ public class NioServer {
         System.out.println("listening on port 6379");
 
         while (true) {
-            selector.select();
+            selector.select(100);
             Iterator<SelectionKey> keys = selector.selectedKeys().iterator();
             while (keys.hasNext()) {
                 SelectionKey key = keys.next();
@@ -44,6 +44,8 @@ public class NioServer {
                     handleRead(key);
                 }
             }
+
+            dispatcher.sweepExpiredKeys();
         }
     }
 

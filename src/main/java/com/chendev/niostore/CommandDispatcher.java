@@ -55,6 +55,17 @@ public class CommandDispatcher {
         }
     }
 
+    public void sweepExpiredKeys() {
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, Long> entry : expires.entrySet()) {
+            if (now > entry.getValue()) {
+                store.remove(entry.getKey());
+                hashes.remove(entry.getKey());
+                expires.remove(entry.getKey());
+            }
+        }
+    }
+
     private boolean isExpired(String key) {
         Long deadline = expires.get(key);
         if (deadline != null && System.currentTimeMillis() > deadline) {

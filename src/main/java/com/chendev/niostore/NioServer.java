@@ -12,16 +12,15 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class NioServer {
 
     private static CommandDispatcher dispatcher;
 
     public static void main(String[] args) throws IOException {
-        Map<String, byte[]> store = new ConcurrentHashMap<>();
-        Map<String, Map<String, byte[]>> hashes = new ConcurrentHashMap<>();
-        Map<String, Long> expires = new ConcurrentHashMap<>();
+        Map<String, byte[]> store = new HashMap<>();
+        Map<String, Map<String, byte[]>> hashes = new HashMap<>();
+        Map<String, Long> expires = new HashMap<>();
         dispatcher = new CommandDispatcher(store, hashes, expires);
 
         ServerSocketChannel serverChannel = ServerSocketChannel.open();

@@ -3,6 +3,7 @@ package com.chendev.niostore;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,12 +58,16 @@ public class CommandDispatcher {
 
     public void sweepExpiredKeys() {
         long now = System.currentTimeMillis();
+        List<String> expired = new ArrayList<>();
         for (Map.Entry<String, Long> entry : expires.entrySet()) {
             if (now > entry.getValue()) {
-                store.remove(entry.getKey());
-                hashes.remove(entry.getKey());
-                expires.remove(entry.getKey());
+                expired.add(entry.getKey());
             }
+        }
+        for (String key : expired) {
+            store.remove(key);
+            hashes.remove(key);
+            expires.remove(key);
         }
     }
 

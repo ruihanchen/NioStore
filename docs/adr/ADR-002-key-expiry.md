@@ -18,7 +18,7 @@ Use both mechanisms. Lazy deletion handles the immediate case: a client reads an
 
 The two mechanisms cover different cases. Lazy gives clients immediate feedback on read. The sweep catches keys that expire and are never read, which would otherwise stay in memory indefinitely.
 
-The sweep currently checks every entry in the expiry table on each loop iteration. With the few keys I'm testing with that's fine, but it would probably need some kind of bounded approach if the table gets large.
+The sweep samples 20 random keys per cycle instead of scanning the full table, based on the approach described in the Redis documentation.
 
 The sweep also runs on the event loop thread, so a large cleanup blocks client I/O for its duration. This is a consequence of the single-threaded design from ADR-001. Hasn't been a problem yet with my test workload.
 

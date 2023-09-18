@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,14 +62,23 @@ public class CommandDispatcher {
         }
     }
 
-    public void sweepExpiredKeys() {
+    public void removeExpiredKeys() {
+        if (expires.isEmpty()) return;
+
         long now = System.currentTimeMillis();
+        List<String> keys = new ArrayList<>(expires.keySet());
+        Collections.shuffle(keys);
+        int sampleSize = Math.min(20, keys.size());
         List<String> expired = new ArrayList<>();
-        for (Map.Entry<String, Long> entry : expires.entrySet()) {
-            if (now > entry.getValue()) {
-                expired.add(entry.getKey());
+
+        for (int i = 0; i < sampleSize; i++) {
+            String key = keys.get(i);
+            Long deadline = expires.get(key);
+            if (deadline != null && now > deadline) {
+                expired.add(key);
             }
         }
+
         for (String key : expired) {
             store.remove(key);
             hashes.remove(key);

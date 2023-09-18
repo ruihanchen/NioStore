@@ -49,7 +49,7 @@ public class NioServer {
                 }
             }
 
-            dispatcher.sweepExpiredKeys();
+            dispatcher.removeExpiredKeys();
         }
     }
 

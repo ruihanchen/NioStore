@@ -8,7 +8,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class CommandDispatcher {
+
+    private static final Logger logger = LoggerFactory.getLogger(CommandDispatcher.class);
 
     @FunctionalInterface
     interface CommandHandler {
@@ -46,7 +51,7 @@ public class CommandDispatcher {
 
     public void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
         String command = new String(parts.get(0)).toUpperCase();
-        System.out.println(command);
+        logger.debug(command);
 
         CommandHandler handler = handlers.get(command);
         if (handler != null) {

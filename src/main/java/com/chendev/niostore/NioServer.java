@@ -13,8 +13,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 public class NioServer {
 
+    private static final Logger logger = LoggerFactory.getLogger(NioServer.class);
     private static CommandDispatcher dispatcher;
 
     public static void main(String[] args) throws IOException {
@@ -29,7 +33,7 @@ public class NioServer {
 
         Selector selector = Selector.open();
         serverChannel.register(selector, SelectionKey.OP_ACCEPT);
-        System.out.println("listening on port 6379");
+        logger.info("listening on port 6379");
 
         while (true) {
             selector.select(100);
@@ -54,7 +58,7 @@ public class NioServer {
         client.configureBlocking(false);
         Connection conn = new Connection(client);
         client.register(selector, SelectionKey.OP_READ, conn);
-        System.out.println("client connected");
+        logger.info("client connected");
     }
 
     private static void handleRead(SelectionKey key) throws IOException {

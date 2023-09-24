@@ -75,6 +75,17 @@ class RedisDiffTest {
     }
 
     @Test
+    void incrNonNumeric() {
+        nio.set("notanum", "hello");
+        real.set("notanum", "hello");
+        String nioErr = "";
+        String realErr = "";
+        try { nio.incr("notanum"); } catch (Exception e) { nioErr = e.getMessage(); }
+        try { real.incr("notanum"); } catch (Exception e) { realErr = e.getMessage(); }
+        assertThat(nioErr).isEqualTo(realErr);
+    }
+
+    @Test
     void setWithExpiry() throws InterruptedException {
         nio.set("k4", "temp", new SetParams().ex(1));
         real.set("k4", "temp", new SetParams().ex(1));

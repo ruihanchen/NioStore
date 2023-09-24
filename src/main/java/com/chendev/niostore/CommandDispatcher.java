@@ -148,8 +148,13 @@ public class CommandDispatcher {
         String k = new String(parts.get(1));
         isExpired(k);
         byte[] raw = store.get(k);
-        // TODO: handle non-integer values
-        long value = raw == null ? 0 : Long.parseLong(new String(raw));
+        long value;
+        try {
+            value = raw == null ? 0 : Long.parseLong(new String(raw));
+        } catch (NumberFormatException e) {
+            channel.write(ByteBuffer.wrap("-ERR value is not an integer or out of range\r\n".getBytes()));
+            return;
+        }
         value++;
         store.put(k, String.valueOf(value).getBytes());
         channel.write(ByteBuffer.wrap((":" + value + "\r\n").getBytes()));

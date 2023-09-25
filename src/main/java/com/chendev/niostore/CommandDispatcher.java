@@ -58,7 +58,7 @@ public class CommandDispatcher {
         if (handler != null) {
             handler.handle(channel, parts);
         } else {
-            channel.write(ByteBuffer.wrap("-ERR unknown command\r\n".getBytes()));
+            channel.write(ByteBuffer.wrap(("-ERR unknown command '" + command + "'\r\n").getBytes()));
         }
     }
 

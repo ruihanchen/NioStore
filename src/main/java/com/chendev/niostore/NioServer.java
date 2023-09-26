@@ -45,7 +45,12 @@ public class NioServer {
                 if (key.isAcceptable()) {
                     handleAccept(serverChannel, selector);
                 } else if (key.isReadable()) {
-                    handleRead(key);
+                    try {
+                        handleRead(key);
+                    } catch (Exception e) {
+                        logger.error("client error", e);
+                        key.channel().close();
+                    }
                 }
             }
 

@@ -8,10 +8,8 @@ import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,10 +20,8 @@ public class NioServer {
     private static CommandDispatcher dispatcher;
 
     public static void main(String[] args) throws IOException {
-        Map<String, byte[]> store = new HashMap<>();
-        Map<String, Map<String, byte[]>> hashes = new HashMap<>();
-        Map<String, Long> expires = new HashMap<>();
-        dispatcher = new CommandDispatcher(store, hashes, expires);
+        Store store = new Store();
+        dispatcher = new CommandDispatcher(store);
 
         ServerSocketChannel serverChannel = ServerSocketChannel.open();
         serverChannel.bind(new InetSocketAddress(6379));

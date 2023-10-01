@@ -26,11 +26,10 @@ public class CommandDispatcher {
     private final Map<String, Long> expires;
     private final Map<String, CommandHandler> handlers = new HashMap<>();
 
-    public CommandDispatcher(Map<String, byte[]> store, Map<String, Map<String, byte[]>> hashes,
-                             Map<String, Long> expires) {
-        this.store = store;
-        this.hashes = hashes;
-        this.expires = expires;
+    public CommandDispatcher(Store dataStore) {
+        this.store = dataStore.strings();
+        this.hashes = dataStore.hashes();
+        this.expires = dataStore.expires();
 
         handlers.put("PING", this::ping);
         handlers.put("ECHO", this::echo);

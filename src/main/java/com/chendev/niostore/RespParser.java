@@ -6,14 +6,35 @@ import java.util.List;
 
 public class RespParser {
 
+    private static final int MAX_BULK_LENGTH = 1024 * 1024;
+
     public static List<byte[]> parse(ByteBuffer buffer) {
         String header = readLine(buffer);
-        int count = Integer.parseInt(header.substring(1));
+        if (header.isEmpty() || header.charAt(0) != '*') {
+            throw new IllegalArgumentException("expected RESP array");
+        }
+        int count;
+        try {
+            count = Integer.parseInt(header.substring(1));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("invalid array count");
+        }
 
         List<byte[]> parts = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             String lengthLine = readLine(buffer);
-            int len = Integer.parseInt(lengthLine.substring(1));
+            if (lengthLine.isEmpty() || lengthLine.charAt(0) != '$') {
+                throw new IllegalArgumentException("expected bulk string");
+            }
+            int len;
+            try {
+                len = Integer.parseInt(lengthLine.substring(1));
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("invalid bulk string length");
+            }
+            if (len < 0 || len > MAX_BULK_LENGTH) {
+                throw new IllegalArgumentException("bulk string length out of range");
+            }
             byte[] data = new byte[len];
             buffer.get(data);
             buffer.get(); buffer.get();

@@ -84,6 +84,11 @@ public class NioServer {
             } catch (BufferUnderflowException e) {
                 buffer.reset(); // only got half a command, wait for the rest
                 break;
+            } catch (IllegalArgumentException e) {
+                logger.warn("malformed input: {}", e.getMessage());
+                channel.write(ByteBuffer.wrap(("-ERR " + e.getMessage() + "\r\n").getBytes()));
+                channel.close();
+                return;
             }
         }
 

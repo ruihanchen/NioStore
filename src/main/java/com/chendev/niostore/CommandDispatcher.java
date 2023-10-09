@@ -25,28 +25,34 @@ public class CommandDispatcher {
     private final Map<String, Map<String, byte[]>> hashes;
     private final Map<String, Long> expires;
     private final Map<String, CommandHandler> handlers = new HashMap<>();
+    private final Map<String, Integer> minArgs = new HashMap<>();
 
     public CommandDispatcher(Store dataStore) {
         this.store = dataStore.strings();
         this.hashes = dataStore.hashes();
         this.expires = dataStore.expires();
 
-        handlers.put("PING", this::ping);
-        handlers.put("ECHO", this::echo);
-        handlers.put("SET", this::set);
-        handlers.put("GET", this::get);
-        handlers.put("DEL", this::del);
-        handlers.put("INCR", this::incr);
-        handlers.put("MGET", this::mget);
-        handlers.put("MSET", this::mset);
-        handlers.put("HSET", this::hset);
-        handlers.put("HGET", this::hget);
-        handlers.put("HDEL", this::hdel);
-        handlers.put("HEXISTS", this::hexists);
-        handlers.put("HGETALL", this::hgetall);
-        handlers.put("HLEN", this::hlen);
-        handlers.put("EXPIRE", this::expire);
-        handlers.put("TTL", this::ttl);
+        register("PING", 1, this::ping);
+        register("ECHO", 2, this::echo);
+        register("SET", 3, this::set);
+        register("GET", 2, this::get);
+        register("DEL", 2, this::del);
+        register("INCR", 2, this::incr);
+        register("MGET", 2, this::mget);
+        register("MSET", 3, this::mset);
+        register("HSET", 4, this::hset);
+        register("HGET", 3, this::hget);
+        register("HDEL", 3, this::hdel);
+        register("HEXISTS", 3, this::hexists);
+        register("HGETALL", 2, this::hgetall);
+        register("HLEN", 2, this::hlen);
+        register("EXPIRE", 3, this::expire);
+        register("TTL", 2, this::ttl);
+    }
+
+    private void register(String name, int min, CommandHandler handler) {
+        handlers.put(name, handler);
+        minArgs.put(name, min);
     }
 
     public void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
@@ -54,11 +60,19 @@ public class CommandDispatcher {
         logger.debug(command);
 
         CommandHandler handler = handlers.get(command);
-        if (handler != null) {
-            handler.handle(channel, parts);
-        } else {
+        if (handler == null) {
             channel.write(ByteBuffer.wrap(("-ERR unknown command '" + command + "'\r\n").getBytes()));
+            return;
         }
+
+        int min = minArgs.getOrDefault(command, 1);
+        if (parts.size() < min) {
+            channel.write(ByteBuffer.wrap(
+                    ("-ERR wrong number of arguments for '" + command.toLowerCase() + "' command\r\n").getBytes()));
+            return;
+        }
+
+        handler.handle(channel, parts);
     }
 
     public void removeExpiredKeys() {
@@ -101,11 +115,7 @@ public class CommandDispatcher {
     }
 
     private void echo(SocketChannel channel, List<byte[]> parts) throws IOException {
-        if (parts.size() < 2) {
-            channel.write(ByteBuffer.wrap("-ERR wrong number of arguments\r\n".getBytes()));
-        } else {
-            writeBulkString(channel, parts.get(1));
-        }
+        writeBulkString(channel, parts.get(1));
     }
 
     private void set(SocketChannel channel, List<byte[]> parts) throws IOException {
@@ -115,12 +125,18 @@ public class CommandDispatcher {
 
         if (parts.size() > 3) {
             String option = new String(parts.get(3)).toUpperCase();
-            if (option.equals("EX")) {
-                int seconds = Integer.parseInt(new String(parts.get(4)));
-                expires.put(k, System.currentTimeMillis() + seconds * 1000L);
-            } else if (option.equals("PX")) {
-                int millis = Integer.parseInt(new String(parts.get(4)));
-                expires.put(k, System.currentTimeMillis() + millis);
+            if (option.equals("EX") || option.equals("PX")) {
+                if (parts.size() < 5) {
+                    channel.write(ByteBuffer.wrap("-ERR syntax error\r\n".getBytes()));
+                    return;
+                }
+                if (option.equals("EX")) {
+                    int seconds = Integer.parseInt(new String(parts.get(4)));
+                    expires.put(k, System.currentTimeMillis() + seconds * 1000L);
+                } else {
+                    int millis = Integer.parseInt(new String(parts.get(4)));
+                    expires.put(k, System.currentTimeMillis() + millis);
+                }
             }
         }
 
@@ -175,6 +191,10 @@ public class CommandDispatcher {
     }
 
     private void mset(SocketChannel channel, List<byte[]> parts) throws IOException {
+        if ((parts.size() - 1) % 2 != 0) {
+            channel.write(ByteBuffer.wrap("-ERR wrong number of arguments for 'mset' command\r\n".getBytes()));
+            return;
+        }
         for (int i = 1; i < parts.size(); i += 2) {
             store.put(new String(parts.get(i)), parts.get(i + 1));
         }
@@ -182,6 +202,10 @@ public class CommandDispatcher {
     }
 
     private void hset(SocketChannel channel, List<byte[]> parts) throws IOException {
+        if ((parts.size() - 2) % 2 != 0) {
+            channel.write(ByteBuffer.wrap("-ERR wrong number of arguments for 'hset' command\r\n".getBytes()));
+            return;
+        }
         String k = new String(parts.get(1));
         Map<String, byte[]> hash = hashes.computeIfAbsent(k, x -> new HashMap<>());
         int added = 0;

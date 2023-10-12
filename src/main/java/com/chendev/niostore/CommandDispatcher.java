@@ -120,9 +120,8 @@ public class CommandDispatcher {
 
     private void set(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
-        store.put(k, parts.get(2));
-        expires.remove(k);
 
+        Long expireAt = null;
         if (parts.size() > 3) {
             String option = new String(parts.get(3)).toUpperCase();
             if (option.equals("EX") || option.equals("PX")) {
@@ -130,14 +129,22 @@ public class CommandDispatcher {
                     channel.write(ByteBuffer.wrap("-ERR syntax error\r\n".getBytes()));
                     return;
                 }
-                if (option.equals("EX")) {
-                    int seconds = Integer.parseInt(new String(parts.get(4)));
-                    expires.put(k, System.currentTimeMillis() + seconds * 1000L);
-                } else {
-                    int millis = Integer.parseInt(new String(parts.get(4)));
-                    expires.put(k, System.currentTimeMillis() + millis);
+                int amount;
+                try {
+                    amount = Integer.parseInt(new String(parts.get(4)));
+                } catch (NumberFormatException e) {
+                    channel.write(ByteBuffer.wrap("-ERR value is not an integer or out of range\r\n".getBytes()));
+                    return;
                 }
+                expireAt = System.currentTimeMillis() + (option.equals("EX") ? amount * 1000L : amount);
             }
+        }
+
+        store.put(k, parts.get(2));
+        if (expireAt != null) {
+            expires.put(k, expireAt);
+        } else {
+            expires.remove(k);
         }
 
         channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
@@ -277,7 +284,13 @@ public class CommandDispatcher {
     private void expire(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         isExpired(k);
-        int seconds = Integer.parseInt(new String(parts.get(2)));
+        int seconds;
+        try {
+            seconds = Integer.parseInt(new String(parts.get(2)));
+        } catch (NumberFormatException e) {
+            channel.write(ByteBuffer.wrap("-ERR value is not an integer or out of range\r\n".getBytes()));
+            return;
+        }
         if (store.containsKey(k) || hashes.containsKey(k)) {
             expires.put(k, System.currentTimeMillis() + seconds * 1000L);
             channel.write(ByteBuffer.wrap(":1\r\n".getBytes()));

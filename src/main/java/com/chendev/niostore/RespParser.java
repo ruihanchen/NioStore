@@ -19,6 +19,12 @@ public class RespParser {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("invalid array count");
         }
+        if (count > MAX_BULK_LENGTH) {
+            throw new IllegalArgumentException("invalid array count");
+        }
+        if (count <= 0) {
+            return new ArrayList<>();
+        }
 
         List<byte[]> parts = new ArrayList<>();
         for (int i = 0; i < count; i++) {

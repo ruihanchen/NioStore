@@ -80,7 +80,9 @@ public class NioServer {
             buffer.mark();
             try {
                 List<byte[]> parts = RespParser.parse(buffer);
-                dispatcher.dispatch(channel, parts);
+                if (!parts.isEmpty()) {
+                    dispatcher.dispatch(channel, parts);
+                }
             } catch (BufferUnderflowException e) {
                 buffer.reset(); // only got half a command, wait for the rest
                 break;

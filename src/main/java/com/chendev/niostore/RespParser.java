@@ -11,16 +11,17 @@ public class RespParser {
     public static List<byte[]> parse(ByteBuffer buffer) {
         String header = readLine(buffer);
         if (header.isEmpty() || header.charAt(0) != '*') {
-            throw new IllegalArgumentException("expected RESP array");
+            throw new IllegalArgumentException("Protocol error: expected '*', got '"
+                    + (header.isEmpty() ? "" : header.charAt(0)) + "'");
         }
         int count;
         try {
             count = Integer.parseInt(header.substring(1));
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("invalid array count");
+            throw new IllegalArgumentException("Protocol error: invalid multibulk length");
         }
         if (count > MAX_BULK_LENGTH) {
-            throw new IllegalArgumentException("invalid array count");
+            throw new IllegalArgumentException("Protocol error: invalid multibulk length");
         }
         if (count <= 0) {
             return new ArrayList<>();
@@ -30,16 +31,17 @@ public class RespParser {
         for (int i = 0; i < count; i++) {
             String lengthLine = readLine(buffer);
             if (lengthLine.isEmpty() || lengthLine.charAt(0) != '$') {
-                throw new IllegalArgumentException("expected bulk string");
+                throw new IllegalArgumentException("Protocol error: expected '$', got '"
+                        + (lengthLine.isEmpty() ? "" : lengthLine.charAt(0)) + "'");
             }
             int len;
             try {
                 len = Integer.parseInt(lengthLine.substring(1));
             } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("invalid bulk string length");
+                throw new IllegalArgumentException("Protocol error: invalid bulk length");
             }
             if (len < 0 || len > MAX_BULK_LENGTH) {
-                throw new IllegalArgumentException("bulk string length out of range");
+                throw new IllegalArgumentException("Protocol error: invalid bulk length");
             }
             byte[] data = new byte[len];
             buffer.get(data);

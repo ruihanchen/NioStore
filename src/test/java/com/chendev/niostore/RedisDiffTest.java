@@ -9,7 +9,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.params.SetParams;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.Socket;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -100,5 +104,86 @@ class RedisDiffTest {
         real.hset("k5", "f1", "v1");
         assertThat(nio.hget("k5", "f1")).isEqualTo(real.hget("k5", "f1"));
         assertThat(nio.hgetAll("k5")).isEqualTo(real.hgetAll("k5"));
+    }
+
+    private String[] sendRawAndPing(int port, byte[] rawBytes) throws Exception {
+        try (Socket s = new Socket("localhost", port)) {
+            s.setSoTimeout(3000);
+            OutputStream out = s.getOutputStream();
+            BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));
+
+            out.write(rawBytes);
+            out.flush();
+            String resp = in.readLine();
+
+            String ping;
+            try {
+                out.write("*1\r\n$4\r\nPING\r\n".getBytes());
+                out.flush();
+                ping = in.readLine();
+            } catch (Exception e) {
+                ping = null;
+            }
+
+            return new String[]{resp, ping};
+        }
+    }
+
+    private String[] sendAndPing(int port, String... args) throws Exception {
+        StringBuilder cmd = new StringBuilder("*" + args.length + "\r\n");
+        for (String arg : args) {
+            cmd.append("$").append(arg.length()).append("\r\n").append(arg).append("\r\n");
+        }
+        return sendRawAndPing(port, cmd.toString().getBytes());
+    }
+
+    @Test
+    void setMissingValue() throws Exception {
+        String[] nioR = sendAndPing(6379, "SET", "onlykey");
+        String[] redR = sendAndPing(redis.getMappedPort(6379), "SET", "onlykey");
+        assertThat(nioR[0]).isEqualTo(redR[0]);
+        assertThat(nioR[1]).isEqualTo(redR[1]);
+    }
+
+    @Test
+    void msetOddArgs() throws Exception {
+        String[] nioR = sendAndPing(6379, "MSET", "a", "1", "b");
+        String[] redR = sendAndPing(redis.getMappedPort(6379), "MSET", "a", "1", "b");
+        assertThat(nioR[0]).isEqualTo(redR[0]);
+        assertThat(nioR[1]).isEqualTo(redR[1]);
+    }
+
+    @Test
+    void expireNonInteger() throws Exception {
+        String[] nioR = sendAndPing(6379, "EXPIRE", "ek", "abc");
+        String[] redR = sendAndPing(redis.getMappedPort(6379), "EXPIRE", "ek", "abc");
+        assertThat(nioR[0]).isEqualTo(redR[0]);
+        assertThat(nioR[1]).isEqualTo(redR[1]);
+    }
+
+    @Test
+    void setExNonInteger() throws Exception {
+        String[] nioR = sendAndPing(6379, "SET", "xk", "val", "EX", "abc");
+        String[] redR = sendAndPing(redis.getMappedPort(6379), "SET", "xk", "val", "EX", "abc");
+        assertThat(nioR[0]).isEqualTo(redR[0]);
+        assertThat(nioR[1]).isEqualTo(redR[1]);
+    }
+
+    @Test
+    void setExBadValueKeepsOriginal() throws Exception {
+        nio.set("ak", "original", new SetParams().ex(100));
+        String[] resps = sendAndPing(6379, "SET", "ak", "replaced", "EX", "abc");
+        assertThat(resps[0]).startsWith("-ERR");
+        assertThat(resps[1]).isEqualTo("+PONG");
+        assertThat(nio.get("ak")).isEqualTo("original");
+    }
+
+    @Test
+    void malformedFrameClosesConnection() throws Exception {
+        String[] nioR = sendRawAndPing(6379, "*1\r\n$-1\r\n".getBytes());
+        String[] redR = sendRawAndPing(redis.getMappedPort(6379), "*1\r\n$-1\r\n".getBytes());
+        assertThat(nioR[0]).isEqualTo(redR[0]);
+        assertThat(nioR[1]).isNull();
+        assertThat(redR[1]).isNull();
     }
 }

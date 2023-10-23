@@ -73,6 +73,14 @@ class RedisDiffTest {
     }
 
     @Test
+    void deleteHashKey() {
+        nio.hset("dh", "field", "value");
+        real.hset("dh", "field", "value");
+        assertThat(nio.del("dh")).isEqualTo(real.del("dh"));
+        assertThat(nio.hgetAll("dh")).isEqualTo(real.hgetAll("dh"));
+    }
+
+    @Test
     void incrNewKey() {
         assertThat(nio.incr("k3")).isEqualTo(real.incr("k3"));
         assertThat(nio.incr("k3")).isEqualTo(real.incr("k3"));

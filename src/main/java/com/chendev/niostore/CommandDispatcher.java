@@ -162,8 +162,11 @@ public class CommandDispatcher {
     }
 
     private void del(SocketChannel channel, List<byte[]> parts) throws IOException {
-        int removed = store.remove(new String(parts.get(1))) != null ? 1 : 0;
-        channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
+        String k = new String(parts.get(1));
+        boolean removed = store.remove(k) != null;
+        removed |= hashes.remove(k) != null;
+        expires.remove(k);
+        channel.write(ByteBuffer.wrap((":" + (removed ? 1 : 0) + "\r\n").getBytes()));
     }
 
     private void incr(SocketChannel channel, List<byte[]> parts) throws IOException {

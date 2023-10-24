@@ -2,10 +2,12 @@ package com.chendev.niostore;
 
 import org.junit.jupiter.api.Test;
 
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RespParserTest {
 
@@ -37,5 +39,46 @@ class RespParserTest {
         assertThat(parts.get(0)).isEqualTo("SET".getBytes());
         assertThat(parts.get(1)).isEqualTo("key".getBytes());
         assertThat(parts.get(2)).isEqualTo("value".getBytes());
+    }
+
+    @Test
+    void rejectNonArrayPrefix() {
+        ByteBuffer buf = ByteBuffer.wrap("GARBAGE\r\n".getBytes());
+        assertThatThrownBy(() -> RespParser.parse(buf))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectInvalidArrayCount() {
+        ByteBuffer buf = ByteBuffer.wrap("*abc\r\n".getBytes());
+        assertThatThrownBy(() -> RespParser.parse(buf))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void nonPositiveCountReturnsEmpty() {
+        assertThat(RespParser.parse(ByteBuffer.wrap("*0\r\n".getBytes()))).isEmpty();
+        assertThat(RespParser.parse(ByteBuffer.wrap("*-1\r\n".getBytes()))).isEmpty();
+    }
+
+    @Test
+    void rejectNonBulkPrefix() {
+        ByteBuffer buf = ByteBuffer.wrap("*1\r\n+OK\r\n".getBytes());
+        assertThatThrownBy(() -> RespParser.parse(buf))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectNegativeBulkLength() {
+        ByteBuffer buf = ByteBuffer.wrap("*1\r\n$-1\r\n".getBytes());
+        assertThatThrownBy(() -> RespParser.parse(buf))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void incompleteFrameThrowsUnderflow() {
+        ByteBuffer buf = ByteBuffer.wrap("*1\r\n$4\r\nPI".getBytes());
+        assertThatThrownBy(() -> RespParser.parse(buf))
+                .isInstanceOf(BufferUnderflowException.class);
     }
 }

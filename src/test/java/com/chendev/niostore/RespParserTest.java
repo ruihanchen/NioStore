@@ -81,4 +81,14 @@ class RespParserTest {
         assertThatThrownBy(() -> RespParser.parse(buf))
                 .isInstanceOf(BufferUnderflowException.class);
     }
+
+    @Test
+    void rejectOverlongControlLine() {
+        StringBuilder header = new StringBuilder("*");
+        for (int i = 0; i < 100; i++) header.append('9');
+        header.append("\r\n");
+        ByteBuffer buf = ByteBuffer.wrap(header.toString().getBytes());
+        assertThatThrownBy(() -> RespParser.parse(buf))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

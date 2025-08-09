@@ -7,6 +7,7 @@ import java.util.List;
 public class RespParser {
 
     private static final int MAX_BULK_LENGTH = 1024 * 1024;
+    private static final int MAX_LINE_LENGTH = 64; // control lines only; bulk data is read by length
 
     public static List<byte[]> parse(ByteBuffer buffer) {
         String header = readLine(buffer);
@@ -54,6 +55,9 @@ public class RespParser {
     private static String readLine(ByteBuffer buffer) {
         StringBuilder sb = new StringBuilder();
         while (true) {
+            if (sb.length() > MAX_LINE_LENGTH) {
+                throw new IllegalArgumentException("Protocol error: line too long");
+            }
             byte b = buffer.get();
             if (b == '\r') {
                 buffer.get();

@@ -24,28 +24,26 @@ class RedisDiffTest {
     static GenericContainer<?> redis = new GenericContainer<>("redis:7.0")
             .withExposedPorts(6379);
 
+    static Server nioServer;
     static Jedis nio;
     static Jedis real;
 
     @BeforeAll
-    static void setup() throws Exception {
-        new Thread(() -> {
-            try {
-                NioServer.main(new String[]{});
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-        }).start();
-        Thread.sleep(1000);
+    static void setup() throws IOException {
+        Store store = new Store();
+        CommandDispatcher dispatcher = new CommandDispatcher(store);
+        nioServer = new NioServer(6379, dispatcher);
+        nioServer.start();
 
         nio = new Jedis("localhost", 6379);
         real = new Jedis("localhost", redis.getMappedPort(6379));
     }
 
     @AfterAll
-    static void teardown() {
+    static void teardown() throws IOException {
         if (nio != null) nio.close();
         if (real != null) real.close();
+        if (nioServer != null) nioServer.stop();
     }
 
     @Test

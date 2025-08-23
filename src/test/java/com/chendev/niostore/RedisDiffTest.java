@@ -1,7 +1,7 @@
 package com.chendev.niostore;
 
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -18,98 +18,101 @@ import java.net.Socket;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-class RedisDiffTest {
+abstract class RedisDiffTest {
 
     @Container
     static GenericContainer<?> redis = new GenericContainer<>("redis:7.0")
             .withExposedPorts(6379);
 
-    static Server nioServer;
-    static Jedis nio;
-    static Jedis real;
+    Server server;
+    Jedis mine;
+    Jedis real;
 
-    @BeforeAll
-    static void setup() throws IOException {
+    abstract Server createServer(int port, CommandDispatcher dispatcher);
+
+    @BeforeEach
+    void setup() throws IOException {
         Store store = new Store();
         CommandDispatcher dispatcher = new CommandDispatcher(store);
-        nioServer = new NioServer(6379, dispatcher);
-        nioServer.start();
+        server = createServer(6379, dispatcher);
+        server.start();
 
-        nio = new Jedis("localhost", 6379);
+        mine = new Jedis("localhost", 6379);
         real = new Jedis("localhost", redis.getMappedPort(6379));
+        real.flushAll();
     }
 
-    @AfterAll
-    static void teardown() throws IOException {
-        if (nio != null) nio.close();
+    @AfterEach
+    void teardown() throws IOException {
+        if (mine != null) mine.close();
         if (real != null) real.close();
-        if (nioServer != null) nioServer.stop();
+        if (server != null) server.stop();
     }
 
     @Test
     void ping() {
-        assertThat(nio.ping()).isEqualTo(real.ping());
+        assertThat(mine.ping()).isEqualTo(real.ping());
     }
 
     @Test
     void setAndGet() {
-        assertThat(nio.set("k1", "hello")).isEqualTo(real.set("k1", "hello"));
-        assertThat(nio.get("k1")).isEqualTo(real.get("k1"));
+        assertThat(mine.set("k1", "hello")).isEqualTo(real.set("k1", "hello"));
+        assertThat(mine.get("k1")).isEqualTo(real.get("k1"));
     }
 
     @Test
     void getMissingKey() {
-        assertThat(nio.get("nosuchkey")).isEqualTo(real.get("nosuchkey"));
+        assertThat(mine.get("nosuchkey")).isEqualTo(real.get("nosuchkey"));
     }
 
     @Test
     void deleteKey() {
-        nio.set("k2", "bye");
+        mine.set("k2", "bye");
         real.set("k2", "bye");
-        assertThat(nio.del("k2")).isEqualTo(real.del("k2"));
-        assertThat(nio.get("k2")).isEqualTo(real.get("k2"));
+        assertThat(mine.del("k2")).isEqualTo(real.del("k2"));
+        assertThat(mine.get("k2")).isEqualTo(real.get("k2"));
     }
 
     @Test
     void deleteHashKey() {
-        nio.hset("dh", "field", "value");
+        mine.hset("dh", "field", "value");
         real.hset("dh", "field", "value");
-        assertThat(nio.del("dh")).isEqualTo(real.del("dh"));
-        assertThat(nio.hgetAll("dh")).isEqualTo(real.hgetAll("dh"));
+        assertThat(mine.del("dh")).isEqualTo(real.del("dh"));
+        assertThat(mine.hgetAll("dh")).isEqualTo(real.hgetAll("dh"));
     }
 
     @Test
     void incrNewKey() {
-        assertThat(nio.incr("k3")).isEqualTo(real.incr("k3"));
-        assertThat(nio.incr("k3")).isEqualTo(real.incr("k3"));
+        assertThat(mine.incr("k3")).isEqualTo(real.incr("k3"));
+        assertThat(mine.incr("k3")).isEqualTo(real.incr("k3"));
     }
 
     @Test
     void incrNonNumeric() {
-        nio.set("notanum", "hello");
+        mine.set("notanum", "hello");
         real.set("notanum", "hello");
-        String nioErr = "";
+        String mineErr = "";
         String realErr = "";
-        try { nio.incr("notanum"); } catch (Exception e) { nioErr = e.getMessage(); }
+        try { mine.incr("notanum"); } catch (Exception e) { mineErr = e.getMessage(); }
         try { real.incr("notanum"); } catch (Exception e) { realErr = e.getMessage(); }
-        assertThat(nioErr).isEqualTo(realErr);
+        assertThat(mineErr).isEqualTo(realErr);
     }
 
     @Test
     void setWithExpiry() throws InterruptedException {
-        nio.set("k4", "temp", new SetParams().ex(1));
+        mine.set("k4", "temp", new SetParams().ex(1));
         real.set("k4", "temp", new SetParams().ex(1));
-        assertThat(nio.get("k4")).isEqualTo(real.get("k4"));
+        assertThat(mine.get("k4")).isEqualTo(real.get("k4"));
         Thread.sleep(2000);
-        assertThat(nio.get("k4")).isEqualTo(real.get("k4"));
+        assertThat(mine.get("k4")).isEqualTo(real.get("k4"));
     }
 
     @Test
     void hashOperations() {
-        nio.hset("k5", "f1", "v1");
+        mine.hset("k5", "f1", "v1");
         real.hset("k5", "f1", "v1");
-        assertThat(nio.hget("k5", "f1")).isEqualTo(real.hget("k5", "f1"));
-        assertThat(nio.hgetAll("k5")).isEqualTo(real.hgetAll("k5"));
+        assertThat(mine.hget("k5", "f1")).isEqualTo(real.hget("k5", "f1"));
+        assertThat(mine.hgetAll("k5")).isEqualTo(real.hgetAll("k5"));
     }
 
     private String[] sendRawAndPing(int port, byte[] rawBytes) throws Exception {
@@ -145,51 +148,51 @@ class RedisDiffTest {
 
     @Test
     void setMissingValue() throws Exception {
-        String[] nioR = sendAndPing(6379, "SET", "onlykey");
+        String[] mineR = sendAndPing(6379, "SET", "onlykey");
         String[] redR = sendAndPing(redis.getMappedPort(6379), "SET", "onlykey");
-        assertThat(nioR[0]).isEqualTo(redR[0]);
-        assertThat(nioR[1]).isEqualTo(redR[1]);
+        assertThat(mineR[0]).isEqualTo(redR[0]);
+        assertThat(mineR[1]).isEqualTo(redR[1]);
     }
 
     @Test
     void msetOddArgs() throws Exception {
-        String[] nioR = sendAndPing(6379, "MSET", "a", "1", "b");
+        String[] mineR = sendAndPing(6379, "MSET", "a", "1", "b");
         String[] redR = sendAndPing(redis.getMappedPort(6379), "MSET", "a", "1", "b");
-        assertThat(nioR[0]).isEqualTo(redR[0]);
-        assertThat(nioR[1]).isEqualTo(redR[1]);
+        assertThat(mineR[0]).isEqualTo(redR[0]);
+        assertThat(mineR[1]).isEqualTo(redR[1]);
     }
 
     @Test
     void expireNonInteger() throws Exception {
-        String[] nioR = sendAndPing(6379, "EXPIRE", "ek", "abc");
+        String[] mineR = sendAndPing(6379, "EXPIRE", "ek", "abc");
         String[] redR = sendAndPing(redis.getMappedPort(6379), "EXPIRE", "ek", "abc");
-        assertThat(nioR[0]).isEqualTo(redR[0]);
-        assertThat(nioR[1]).isEqualTo(redR[1]);
+        assertThat(mineR[0]).isEqualTo(redR[0]);
+        assertThat(mineR[1]).isEqualTo(redR[1]);
     }
 
     @Test
     void setExNonInteger() throws Exception {
-        String[] nioR = sendAndPing(6379, "SET", "xk", "val", "EX", "abc");
+        String[] mineR = sendAndPing(6379, "SET", "xk", "val", "EX", "abc");
         String[] redR = sendAndPing(redis.getMappedPort(6379), "SET", "xk", "val", "EX", "abc");
-        assertThat(nioR[0]).isEqualTo(redR[0]);
-        assertThat(nioR[1]).isEqualTo(redR[1]);
+        assertThat(mineR[0]).isEqualTo(redR[0]);
+        assertThat(mineR[1]).isEqualTo(redR[1]);
     }
 
     @Test
     void setExBadValueKeepsOriginal() throws Exception {
-        nio.set("ak", "original", new SetParams().ex(100));
+        mine.set("ak", "original", new SetParams().ex(100));
         String[] resps = sendAndPing(6379, "SET", "ak", "replaced", "EX", "abc");
         assertThat(resps[0]).startsWith("-ERR");
         assertThat(resps[1]).isEqualTo("+PONG");
-        assertThat(nio.get("ak")).isEqualTo("original");
+        assertThat(mine.get("ak")).isEqualTo("original");
     }
 
     @Test
     void malformedFrameClosesConnection() throws Exception {
-        String[] nioR = sendRawAndPing(6379, "*1\r\n$-1\r\n".getBytes());
+        String[] mineR = sendRawAndPing(6379, "*1\r\n$-1\r\n".getBytes());
         String[] redR = sendRawAndPing(redis.getMappedPort(6379), "*1\r\n$-1\r\n".getBytes());
-        assertThat(nioR[0]).isEqualTo(redR[0]);
-        assertThat(nioR[1]).isNull();
+        assertThat(mineR[0]).isEqualTo(redR[0]);
+        assertThat(mineR[1]).isNull();
         assertThat(redR[1]).isNull();
     }
 }

@@ -55,7 +55,7 @@ public class CommandDispatcher {
         minArgs.put(name, min);
     }
 
-    public void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
+    public synchronized void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
         String command = new String(parts.get(0)).toUpperCase();
         logger.debug(command);
 
@@ -75,7 +75,7 @@ public class CommandDispatcher {
         handler.handle(channel, parts);
     }
 
-    public void removeExpiredKeys() {
+    public synchronized void removeExpiredKeys() {
         if (expires.isEmpty()) return;
 
         long now = System.currentTimeMillis();

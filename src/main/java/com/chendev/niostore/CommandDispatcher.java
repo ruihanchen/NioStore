@@ -26,11 +26,17 @@ public class CommandDispatcher {
     private final Map<String, Long> expires;
     private final Map<String, CommandHandler> handlers = new HashMap<>();
     private final Map<String, Integer> minArgs = new HashMap<>();
+    private final long latencyMs;
 
     public CommandDispatcher(Store dataStore) {
+        this(dataStore, 0);
+    }
+
+    public CommandDispatcher(Store dataStore, long latencyMs) {
         this.store = dataStore.strings();
         this.hashes = dataStore.hashes();
         this.expires = dataStore.expires();
+        this.latencyMs = latencyMs;
 
         register("PING", 1, this::ping);
         register("ECHO", 2, this::echo);
@@ -70,6 +76,13 @@ public class CommandDispatcher {
             channel.write(ByteBuffer.wrap(
                     ("-ERR wrong number of arguments for '" + command.toLowerCase() + "' command\r\n").getBytes()));
             return;
+        }
+
+        // simulate slow downstream for benchmark experiments
+        if (latencyMs > 0) {
+            try { Thread.sleep(latencyMs); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
 
         handler.handle(channel, parts);

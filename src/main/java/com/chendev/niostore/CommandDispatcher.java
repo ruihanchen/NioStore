@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,7 @@ public class CommandDispatcher {
     private final Map<String, Long> expires;
     private final Map<String, CommandHandler> handlers = new HashMap<>();
     private final Map<String, Integer> minArgs = new HashMap<>();
+    private final ReentrantLock lock = new ReentrantLock();
     private final long latencyMs;
 
     public CommandDispatcher(Store dataStore) {
@@ -61,54 +63,64 @@ public class CommandDispatcher {
         minArgs.put(name, min);
     }
 
-    public synchronized void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
-        String command = new String(parts.get(0)).toUpperCase();
-        logger.debug(command);
+    public void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
+        lock.lock();
+        try {
+            String command = new String(parts.get(0)).toUpperCase();
+            logger.debug(command);
 
-        CommandHandler handler = handlers.get(command);
-        if (handler == null) {
-            channel.write(ByteBuffer.wrap(("-ERR unknown command '" + command + "'\r\n").getBytes()));
-            return;
-        }
-
-        int min = minArgs.getOrDefault(command, 1);
-        if (parts.size() < min) {
-            channel.write(ByteBuffer.wrap(
-                    ("-ERR wrong number of arguments for '" + command.toLowerCase() + "' command\r\n").getBytes()));
-            return;
-        }
-
-        // simulate slow downstream for benchmark experiments
-        if (latencyMs > 0) {
-            try { Thread.sleep(latencyMs); } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            CommandHandler handler = handlers.get(command);
+            if (handler == null) {
+                channel.write(ByteBuffer.wrap(("-ERR unknown command '" + command + "'\r\n").getBytes()));
+                return;
             }
-        }
 
-        handler.handle(channel, parts);
+            int min = minArgs.getOrDefault(command, 1);
+            if (parts.size() < min) {
+                channel.write(ByteBuffer.wrap(
+                        ("-ERR wrong number of arguments for '" + command.toLowerCase() + "' command\r\n").getBytes()));
+                return;
+            }
+
+            // simulate slow downstream for benchmark experiments
+            if (latencyMs > 0) {
+                try { Thread.sleep(latencyMs); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            handler.handle(channel, parts);
+        } finally {
+            lock.unlock();
+        }
     }
 
-    public synchronized void removeExpiredKeys() {
-        if (expires.isEmpty()) return;
+    public void removeExpiredKeys() {
+        lock.lock();
+        try {
+            if (expires.isEmpty()) return;
 
-        long now = System.currentTimeMillis();
-        List<String> keys = new ArrayList<>(expires.keySet());
-        Collections.shuffle(keys);
-        int sampleSize = Math.min(20, keys.size());
-        List<String> expired = new ArrayList<>();
+            long now = System.currentTimeMillis();
+            List<String> keys = new ArrayList<>(expires.keySet());
+            Collections.shuffle(keys);
+            int sampleSize = Math.min(20, keys.size());
+            List<String> expired = new ArrayList<>();
 
-        for (int i = 0; i < sampleSize; i++) {
-            String key = keys.get(i);
-            Long deadline = expires.get(key);
-            if (deadline != null && now > deadline) {
-                expired.add(key);
+            for (int i = 0; i < sampleSize; i++) {
+                String key = keys.get(i);
+                Long deadline = expires.get(key);
+                if (deadline != null && now > deadline) {
+                    expired.add(key);
+                }
             }
-        }
 
-        for (String key : expired) {
-            store.remove(key);
-            hashes.remove(key);
-            expires.remove(key);
+            for (String key : expired) {
+                store.remove(key);
+                hashes.remove(key);
+                expires.remove(key);
+            }
+        } finally {
+            lock.unlock();
         }
     }
 

@@ -64,31 +64,32 @@ public class CommandDispatcher {
     }
 
     public void dispatch(SocketChannel channel, List<byte[]> parts) throws IOException {
+        String command = new String(parts.get(0)).toUpperCase();
+        logger.debug(command);
+
+        CommandHandler handler = handlers.get(command);
+        if (handler == null) {
+            channel.write(ByteBuffer.wrap(("-ERR unknown command '" + command + "'\r\n").getBytes()));
+            return;
+        }
+
+        int min = minArgs.getOrDefault(command, 1);
+        if (parts.size() < min) {
+            channel.write(ByteBuffer.wrap(
+                    ("-ERR wrong number of arguments for '" + command.toLowerCase() + "' command\r\n").getBytes()));
+            return;
+        }
+
+        // simulate slow downstream for benchmark experiments
+        if (latencyMs > 0) {
+            try { Thread.sleep(latencyMs); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        // only handler.handle() touches the store
         lock.lock();
         try {
-            String command = new String(parts.get(0)).toUpperCase();
-            logger.debug(command);
-
-            CommandHandler handler = handlers.get(command);
-            if (handler == null) {
-                channel.write(ByteBuffer.wrap(("-ERR unknown command '" + command + "'\r\n").getBytes()));
-                return;
-            }
-
-            int min = minArgs.getOrDefault(command, 1);
-            if (parts.size() < min) {
-                channel.write(ByteBuffer.wrap(
-                        ("-ERR wrong number of arguments for '" + command.toLowerCase() + "' command\r\n").getBytes()));
-                return;
-            }
-
-            // simulate slow downstream for benchmark experiments
-            if (latencyMs > 0) {
-                try { Thread.sleep(latencyMs); } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-
             handler.handle(channel, parts);
         } finally {
             lock.unlock();

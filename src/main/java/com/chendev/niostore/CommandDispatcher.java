@@ -16,6 +16,8 @@ import org.slf4j.LoggerFactory;
 public class CommandDispatcher {
 
     private static final Logger logger = LoggerFactory.getLogger(CommandDispatcher.class);
+    private static final byte[] WRONGTYPE =
+            "-WRONGTYPE Operation against a key holding the wrong kind of value\r\n".getBytes();
 
     @FunctionalInterface
     interface CommandHandler {
@@ -167,6 +169,7 @@ public class CommandDispatcher {
         }
 
         store.put(k, parts.get(2));
+        hashes.remove(k); // SET overwrites any type
         if (expireAt != null) {
             expires.put(k, expireAt);
         } else {
@@ -179,6 +182,10 @@ public class CommandDispatcher {
     private void get(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         isExpired(k);
+        if (hashes.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         byte[] value = store.get(k);
         if (value == null) {
             channel.write(ByteBuffer.wrap("$-1\r\n".getBytes()));
@@ -198,6 +205,10 @@ public class CommandDispatcher {
     private void incr(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         isExpired(k);
+        if (hashes.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         byte[] raw = store.get(k);
         long value;
         try {
@@ -232,7 +243,9 @@ public class CommandDispatcher {
             return;
         }
         for (int i = 1; i < parts.size(); i += 2) {
-            store.put(new String(parts.get(i)), parts.get(i + 1));
+            String k = new String(parts.get(i));
+            hashes.remove(k);
+            store.put(k, parts.get(i + 1));
         }
         channel.write(ByteBuffer.wrap("+OK\r\n".getBytes()));
     }
@@ -243,6 +256,10 @@ public class CommandDispatcher {
             return;
         }
         String k = new String(parts.get(1));
+        if (store.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         Map<String, byte[]> hash = hashes.computeIfAbsent(k, x -> new HashMap<>());
         int added = 0;
         for (int i = 2; i < parts.size(); i += 2) {
@@ -256,6 +273,10 @@ public class CommandDispatcher {
     private void hget(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         isExpired(k);
+        if (store.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         String field = new String(parts.get(2));
         Map<String, byte[]> hash = hashes.get(k);
         byte[] value = hash != null ? hash.get(field) : null;
@@ -268,6 +289,10 @@ public class CommandDispatcher {
 
     private void hdel(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
+        if (store.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         Map<String, byte[]> hash = hashes.get(k);
         int removed = 0;
         if (hash != null) {
@@ -281,6 +306,10 @@ public class CommandDispatcher {
     private void hexists(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         isExpired(k);
+        if (store.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         String field = new String(parts.get(2));
         Map<String, byte[]> hash = hashes.get(k);
         int exists = (hash != null && hash.containsKey(field)) ? 1 : 0;
@@ -290,6 +319,10 @@ public class CommandDispatcher {
     private void hgetall(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         isExpired(k);
+        if (store.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         Map<String, byte[]> hash = hashes.get(k);
         if (hash == null || hash.isEmpty()) {
             channel.write(ByteBuffer.wrap("*0\r\n".getBytes()));
@@ -305,6 +338,10 @@ public class CommandDispatcher {
     private void hlen(SocketChannel channel, List<byte[]> parts) throws IOException {
         String k = new String(parts.get(1));
         isExpired(k);
+        if (store.containsKey(k)) {
+            channel.write(ByteBuffer.wrap(WRONGTYPE));
+            return;
+        }
         Map<String, byte[]> hash = hashes.get(k);
         int len = hash != null ? hash.size() : 0;
         channel.write(ByteBuffer.wrap((":" + len + "\r\n").getBytes()));

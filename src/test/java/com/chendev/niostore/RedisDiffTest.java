@@ -195,4 +195,42 @@ abstract class RedisDiffTest {
         assertThat(mineR[1]).isNull();
         assertThat(redR[1]).isNull();
     }
+
+    @Test
+    void wrongTypeStringToHash() {
+        mine.set("wt1", "hello");
+        real.set("wt1", "hello");
+        String mineErr = "";
+        String realErr = "";
+        try { mine.hset("wt1", "f", "v"); } catch (Exception e) { mineErr = e.getMessage(); }
+        try { real.hset("wt1", "f", "v"); } catch (Exception e) { realErr = e.getMessage(); }
+        assertThat(mineErr).isEqualTo(realErr);
+    }
+
+    @Test
+    void wrongTypeHashToString() {
+        mine.hset("wt2", "f", "v");
+        real.hset("wt2", "f", "v");
+        String mineErr = "";
+        String realErr = "";
+        try { mine.get("wt2"); } catch (Exception e) { mineErr = e.getMessage(); }
+        try { real.get("wt2"); } catch (Exception e) { realErr = e.getMessage(); }
+        assertThat(mineErr).isEqualTo(realErr);
+    }
+
+    @Test
+    void setOverwritesHash() {
+        mine.hset("wt3", "f", "v");
+        real.hset("wt3", "f", "v");
+        assertThat(mine.set("wt3", "now a string")).isEqualTo(real.set("wt3", "now a string"));
+        assertThat(mine.get("wt3")).isEqualTo(real.get("wt3"));
+    }
+
+    @Test
+    void delWorksOnAnyType() {
+        mine.hset("wt4", "f", "v");
+        real.hset("wt4", "f", "v");
+        assertThat(mine.del("wt4")).isEqualTo(real.del("wt4"));
+        assertThat(mine.hgetAll("wt4")).isEqualTo(real.hgetAll("wt4"));
+    }
 }

@@ -233,4 +233,13 @@ abstract class RedisDiffTest {
         assertThat(mine.del("wt4")).isEqualTo(real.del("wt4"));
         assertThat(mine.hgetAll("wt4")).isEqualTo(real.hgetAll("wt4"));
     }
+
+    @Test
+    void hdelLastFieldRemovesKey() {
+        mine.hset("wt5", "f", "v");
+        real.hset("wt5", "f", "v");
+        mine.hdel("wt5", "f");
+        real.hdel("wt5", "f");
+        assertThat(mine.get("wt5")).isEqualTo(real.get("wt5"));
+    }
 }

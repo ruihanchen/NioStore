@@ -299,6 +299,7 @@ public class CommandDispatcher {
             for (int i = 2; i < parts.size(); i++) {
                 if (hash.remove(new String(parts.get(i))) != null) removed++;
             }
+            if (hash.isEmpty()) hashes.remove(k);
         }
         channel.write(ByteBuffer.wrap((":" + removed + "\r\n").getBytes()));
     }
